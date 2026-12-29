@@ -22,7 +22,8 @@ jobs:
           set -x
           git clone https://github.com/olvid-io/olvid-android
           cd olvid-android
-          tags=$(curl -sfL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" https://api.github.com/repos/olvid-io/olvid-android/tags | jq -r .[].name)
+          # shortcut: one page of 100 tags (63 today), paginate once olvid-android has more
+          tags=$(curl -sfL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" https://api.github.com/repos/olvid-io/olvid-android/tags?per_page=100 | jq -r .[].name)
           TAG=$(echo "$tags" | grep -F "v${{ inputs.VERSION }}_" | grep "fdroid" || true)
           if [ -z "$TAG" ]; then
             TAG=$(echo "$tags" | grep -F "v${{ inputs.VERSION }}_")
@@ -89,7 +90,8 @@ jobs:
           set -x
           git clone https://github.com/olvid-io/olvid-android
           cd olvid-android
-          tags=$(curl -sfL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" https://api.github.com/repos/olvid-io/olvid-android/tags | jq -r .[].name)
+          # shortcut: one page of 100 tags (63 today), paginate once olvid-android has more
+          tags=$(curl -sfL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" https://api.github.com/repos/olvid-io/olvid-android/tags?per_page=100 | jq -r .[].name)
           TAG=$(echo "$tags" | grep -F "v${{ inputs.VERSION }}_" | grep "fdroid" || true)
           if [ -z "$TAG" ]; then
             TAG=$(echo "$tags" | grep -F "v${{ inputs.VERSION }}_")
