@@ -66,9 +66,9 @@ runs:
       shell: bash
       run: |
         if [ "${{ inputs.PRE_RELEASE }}" == "true" ]; then
-          VERSION=$(curl -sfL -H "Authorization: Bearer ${{ inputs.GITHUB_TOKEN }}" https://api.github.com/repos/${{ inputs.REPO }}/releases | jq -r 'sort_by(.created_at) | last | .tag_name | ltrimstr("v")')
+          VERSION=$(curl -sfL -H "Authorization: Bearer ${{ inputs.GITHUB_TOKEN }}" https://api.github.com/repos/${{ inputs.REPO }}/releases | jq -r 'sort_by(.created_at) | last | .tag_name | ltrimstr("v") // empty')
         else
-          VERSION=$(curl -sfL -H "Authorization: Bearer ${{ inputs.GITHUB_TOKEN }}" https://api.github.com/repos/${{ inputs.REPO }}/releases | jq -r 'map(select((.tag_name | contains("beta") or contains("alpha") or contains("rc")) | not)) | sort_by(.created_at) | last | .tag_name | ltrimstr("v")')
+          VERSION=$(curl -sfL -H "Authorization: Bearer ${{ inputs.GITHUB_TOKEN }}" https://api.github.com/repos/${{ inputs.REPO }}/releases | jq -r 'map(select((.tag_name | contains("beta") or contains("alpha") or contains("rc")) | not)) | sort_by(.created_at) | last | .tag_name | ltrimstr("v") // empty')
         fi
         echo "$VERSION"
         if ! grep -F ">v${VERSION}<" "history/${{ inputs.JOB_NAME }}.md" >/dev/null; then
@@ -78,7 +78,7 @@ runs:
       if: ${{ inputs.TYPE == 'applestore' }}
       shell: bash
       run: |
-        VERSION=$(curl -sfL "https://itunes.apple.com/lookup?bundleId=${{ inputs.PACKAGE }}" | jq -r .results[0].version)
+        VERSION=$(curl -sfL "https://itunes.apple.com/lookup?bundleId=${{ inputs.PACKAGE }}" | jq -r '.results[0].version // empty')
         echo "$VERSION"
         if ! grep -F ">v${VERSION}<" "history/${{ inputs.JOB_NAME }}.md" >/dev/null; then
           echo "NEW_VERSION=${VERSION}" >> $GITHUB_ENV
