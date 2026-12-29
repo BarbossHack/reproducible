@@ -103,7 +103,7 @@ jobs:
 
   playstore-download:
     needs: [github-download, website-download]
-    if: always() && (needs.github-download.result == 'success' || needs.website-download.result == 'success' || inputs.VERSION_CODE != '')
+    if: always() && ((needs.github-download.result == 'success' && needs.github-download.outputs.VERSION_CODE != '') || (needs.website-download.result == 'success' && needs.website-download.outputs.VERSION_CODE != '') || inputs.VERSION_CODE != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -238,7 +238,7 @@ jobs:
 
   libsignal-verify:
     needs: [website-download, github-download, playstore-download]
-    if: always() && (needs.website-download.result == 'success' || needs.github-download.result == 'success' || (needs.playstore-download.result == 'success' && needs.playstore-download.outputs.valid == 'true'))
+    if: always() && ((needs.website-download.result == 'success' && needs.website-download.outputs.VERSION_CODE != '') || (needs.github-download.result == 'success' && needs.github-download.outputs.VERSION_CODE != '') || (needs.playstore-download.result == 'success' && needs.playstore-download.outputs.valid == 'true'))
     runs-on: ubuntu-latest
     steps:
       - name: Get libsignal version
