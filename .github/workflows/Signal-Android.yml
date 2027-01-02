@@ -147,6 +147,10 @@ jobs:
     if: always() && ((needs.website-download.result == 'success' && needs.website-download.outputs.VERSION_CODE != '') || (needs.website-download-retry.result == 'success' && needs.website-download-retry.outputs.VERSION_CODE != ''))
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
       - name: Download artifacts
         uses: actions/download-artifact@v7
         with:
@@ -164,16 +168,23 @@ jobs:
         with:
           name: website-build
           path: Signal-Android/app/build/outputs/apk/websiteProd/release/*universal*.apk
-      - uses: BarbossHack/reproducible/.github/actions/apkdiff@master
+      - id: apkdiff
+        uses: ./.github/actions/apkdiff
         with:
           APKS_A: Signal-Android/app/build/outputs/apk/websiteProd/release/Signal-Android-website-prod-universal-release-unsigned-${{ inputs.VERSION }}.apk
           APKS_B: website.apk
+    outputs:
+      compare_apkdiff: ${{ steps.apkdiff.outputs.mismatch }}
 
   github-verify:
     needs: [github-download, github-download-retry]
     if: always() && ((needs.github-download.result == 'success' && needs.github-download.outputs.VERSION_CODE != '') || (needs.github-download-retry.result == 'success' && needs.github-download-retry.outputs.VERSION_CODE != ''))
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
       - name: Download artifacts
         uses: actions/download-artifact@v7
         with:
@@ -191,16 +202,23 @@ jobs:
         with:
           name: github-build
           path: Signal-Android/app/build/outputs/apk/githubProd/release/*universal*.apk
-      - uses: BarbossHack/reproducible/.github/actions/apkdiff@master
+      - id: apkdiff
+        uses: ./.github/actions/apkdiff
         with:
           APKS_A: Signal-Android/app/build/outputs/apk/githubProd/release/Signal-Android-github-prod-universal-release-unsigned-${{ inputs.VERSION }}.apk
           APKS_B: github.apk
+    outputs:
+      compare_apkdiff: ${{ steps.apkdiff.outputs.mismatch }}
 
   playstore-verify:
     needs: [playstore-download]
     if: always() && needs.playstore-download.outputs.valid == 'true'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
       - name: Download artifacts
         uses: actions/download-artifact@v7
         with:
@@ -225,7 +243,8 @@ jobs:
           path: |
             Signal-Android/apks/splits/
             Signal-Android/app/build/outputs/bundle/playProdRelease/Signal-Android-play-prod-release.aab
-      - uses: BarbossHack/reproducible/.github/actions/apkdiff@master
+      - id: apkdiff
+        uses: ./.github/actions/apkdiff
         with:
           APKS_A: |-
             Signal-Android/apks/splits/base-master.apk
@@ -235,12 +254,18 @@ jobs:
             playstore-official/org.thoughtcrime.securesms/org.thoughtcrime.securesms.apk
             playstore-official/org.thoughtcrime.securesms/org.thoughtcrime.securesms.config.arm64_v8a.apk
             playstore-official/org.thoughtcrime.securesms/org.thoughtcrime.securesms.config.xxhdpi.apk
+    outputs:
+      compare_apkdiff: ${{ steps.apkdiff.outputs.mismatch }}
 
   libsignal-verify:
     needs: [website-download, github-download, playstore-download]
     if: always() && (needs.website-download.result == 'success' || needs.github-download.result == 'success' || (needs.playstore-download.result == 'success' && needs.playstore-download.outputs.valid == 'true'))
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
       - name: Get libsignal version
         run: |
           LIBSIGNAL_VERSION=$(curl -s "https://raw.githubusercontent.com/signalapp/Signal-Android/refs/tags/v${{ inputs.VERSION }}/gradle/libs.versions.toml" | grep "libsignal-client = \"[0-9\.]*\"" | cut -d= -f2 | xargs)
@@ -250,7 +275,7 @@ jobs:
           wget https://build-artifacts.signal.org/libraries/maven/org/signal/libsignal-android/${{ env.LIBSIGNAL_VERSION }}/libsignal-android-${{ env.LIBSIGNAL_VERSION }}.aar || wget https://repo1.maven.org/maven2/org/signal/libsignal-android/${{ env.LIBSIGNAL_VERSION }}/libsignal-android-${{ env.LIBSIGNAL_VERSION }}.aar
           wget https://build-artifacts.signal.org/libraries/maven/org/signal/libsignal-client/${{ env.LIBSIGNAL_VERSION }}/libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar || wget https://repo1.maven.org/maven2/org/signal/libsignal-client/${{ env.LIBSIGNAL_VERSION }}/libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar
       - name: Free up disk space
-        uses: BarbossHack/reproducible/.github/actions/free-up-github-action@master
+        uses: ./.github/actions/free-up-github-action
       - name: Build
         run: |
           git clone https://github.com/signalapp/libsignal -b v${{ env.LIBSIGNAL_VERSION }} --depth 1
@@ -262,19 +287,40 @@ jobs:
           sha256sum ./libsignal/java/android/build/outputs/aar/libsignal-android-release.aar ./libsignal-android-${{ env.LIBSIGNAL_VERSION }}.aar
           echo "libsignal-client"
           sha256sum ./libsignal/java/client/build/libs/libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar ./libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar
+          docker pull registry.salsa.debian.org/reproducible-builds/diffoscope
+          zip -d ./libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar '*.dylib' '*.dll' || true
       - name: Diffoscope libsignal-android
-        run: docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/android/build/outputs/aar/libsignal-android-release.aar ./libsignal-android-${{ env.LIBSIGNAL_VERSION }}.aar
-      - name: Diffoscope libsignal-client
+        id: diffoscope_android
         run: |
-          zip -d ./libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar '*.dylib' '*.dll'
-          docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/client/build/libs/libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar ./libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar
+          rc=0
+          docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/android/build/outputs/aar/libsignal-android-release.aar ./libsignal-android-${{ env.LIBSIGNAL_VERSION }}.aar || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "mismatch=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$rc"
+      - name: Diffoscope libsignal-client
+        id: diffoscope_client
+        run: |
+          rc=0
+          docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/client/build/libs/libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar ./libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "mismatch=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$rc"
+    outputs:
+      compare_diffoscope_android: ${{ steps.diffoscope_android.outputs.mismatch }}
+      compare_diffoscope_client: ${{ steps.diffoscope_client.outputs.mismatch }}
 
   notify:
     needs: [libsignal-verify, website-verify, github-verify, playstore-verify]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: BarbossHack/reproducible/.github/actions/discord-webhook@master
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - uses: ./.github/actions/discord-webhook
         with:
           VERSION: ${{ inputs.VERSION }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

@@ -30,6 +30,7 @@ jobs:
       - name: Download artifact
         uses: actions/download-artifact@v8
       - name: Check hashes
+        id: check
         run: |
           ls -lsah
           if [ -f "_sha256sums" ]; then
@@ -39,6 +40,8 @@ jobs:
             echo "Not reproducible"
             exit 1
           fi
+    outputs:
+      compare_check: ${{ steps.check.outcome }}
 
   diff:
     needs: check
@@ -71,7 +74,11 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: BarbossHack/reproducible/.github/actions/discord-webhook@master
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - uses: ./.github/actions/discord-webhook
         with:
           VERSION: ${{ inputs.VERSION }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

@@ -32,12 +32,17 @@ jobs:
     needs: [github-build]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: v${{ inputs.VERSION }}-simplex-chat
           path: ./v${{ inputs.VERSION }}-simplex-chat/
       - run: ls -lsahR
-      - uses: BarbossHack/reproducible/.github/actions/apkdiff@master
+      - id: apkdiff
+        uses: ./.github/actions/apkdiff
         with:
           APKS_A: |-
             v${{ inputs.VERSION }}-simplex-chat/android/simplex-aarch64.apk.built
@@ -49,18 +54,26 @@ jobs:
             META-INF/KEY0.RSA
             META-INF/KEY0.SF
       - name: Check reproducibility
+        id: check
         run: |
           if [ -f ./v${{ inputs.VERSION }}-simplex-chat/failure ]; then
             echo "Reproducibility check failed"
             exit 1
           fi
+    outputs:
+      mixed_check: ${{ steps.check.outcome }}
+      compare_apkdiff: ${{ steps.apkdiff.outputs.mismatch }}
 
   notify:
-    needs: [github-verify]
+    needs: [github-build, github-verify]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: BarbossHack/reproducible/.github/actions/discord-webhook@master
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - uses: ./.github/actions/discord-webhook
         with:
           VERSION: ${{ inputs.VERSION }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

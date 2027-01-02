@@ -17,6 +17,10 @@ jobs:
   website-verify:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
       - name: build-tools
         run: echo "PATH=/usr/local/lib/android/sdk/build-tools/37.0.0:$PATH" >> $GITHUB_ENV
       - name: Official
@@ -43,9 +47,12 @@ jobs:
         with:
           name: build-website
           path: threema-android/release/${{ inputs.VERSION }}-${{ env.VERSION_CODE }}/threemashop_private/app-store_threema-universal-release-unsigned.apk
+          if-no-files-found: error
       - name: Apkdiff
+        id: verify_build
         run: ./threema-android/scripts/verify-build.sh -n "${{ inputs.VERSION }}-${{ env.VERSION_CODE }}" -v threemashop_private -p Threema.apk
-      - uses: BarbossHack/reproducible/.github/actions/apkdiff@master
+      - id: apkdiff
+        uses: ./.github/actions/apkdiff
         with:
           APKS_A: threema-android/release/${{ inputs.VERSION }}-${{ env.VERSION_CODE }}/threemashop_private/app-store_threema-universal-release-unsigned.apk
           APKS_B: Threema.apk
@@ -54,12 +61,18 @@ jobs:
             META-INF/ANDROID_.SF
     outputs:
       VERSION_CODE: ${{ steps.download.outputs.VERSION_CODE }}
+      compare_verify_build: ${{ steps.verify_build.outcome }}
+      compare_apkdiff: ${{ steps.apkdiff.outputs.mismatch }}
 
   fdroid-verify:
     needs: website-verify
     if: always() && needs.website-verify.outputs.VERSION_CODE != ''
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
       - name: build-tools
         run: echo "PATH=/usr/local/lib/android/sdk/build-tools/37.0.0:$PATH" >> $GITHUB_ENV
       - name: Official
@@ -83,15 +96,21 @@ jobs:
         with:
           name: build-fdroid
           path: threema-android/release/${{ inputs.VERSION }}-${{ needs.website-verify.outputs.VERSION_CODE }}/libre_private/app-libre-universal-release-unsigned.apk
+          if-no-files-found: error
       - name: Apkdiff
+        id: verify_build
         run: ./threema-android/scripts/verify-build.sh -n "${{ inputs.VERSION }}-${{ needs.website-verify.outputs.VERSION_CODE }}" -v libre_private -p Threema.apk
-      - uses: BarbossHack/reproducible/.github/actions/apkdiff@master
+      - id: apkdiff
+        uses: ./.github/actions/apkdiff
         with:
           APKS_A: threema-android/release/${{ inputs.VERSION }}-${{ needs.website-verify.outputs.VERSION_CODE }}/libre_private/app-libre-universal-release-unsigned.apk
           APKS_B: Threema.apk
           IGNORE_FILES: |-
             META-INF/ANDROID_.RSA
             META-INF/ANDROID_.SF
+    outputs:
+      compare_verify_build: ${{ steps.verify_build.outcome }}
+      compare_apkdiff: ${{ steps.apkdiff.outputs.mismatch }}
 
   playstore-verify:
     needs: website-verify
@@ -127,22 +146,32 @@ jobs:
         with:
           name: playstore-build
           path: threema-android/release/${{ inputs.VERSION }}-${{ needs.website-verify.outputs.VERSION_CODE }}/googleplay_private/app-store_google-arm64-v8a-release-unsigned.apk
+          if-no-files-found: error
       - name: Threema Verify Build
+        id: verify_build
         run: ./threema-android/scripts/verify-build.sh -n "${{ inputs.VERSION }}-${{ needs.website-verify.outputs.VERSION_CODE }}" -v googleplay_private -p playstore/ch.threema.app.apk
-      - uses: BarbossHack/reproducible/.github/actions/apkdiff@master
+      - id: apkdiff
+        uses: ./.github/actions/apkdiff
         with:
           APKS_A: threema-android/release/${{ inputs.VERSION }}-${{ needs.website-verify.outputs.VERSION_CODE }}/googleplay_private/app-store_google-arm64-v8a-release-unsigned.apk
           APKS_B: playstore/ch.threema.app.apk
           IGNORE_FILES: |-
             META-INF/ANDROID_.RSA
             META-INF/ANDROID_.SF
+    outputs:
+      compare_verify_build: ${{ steps.verify_build.outcome }}
+      compare_apkdiff: ${{ steps.apkdiff.outputs.mismatch }}
 
   notify:
     needs: [website-verify, playstore-verify, fdroid-verify]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: BarbossHack/reproducible/.github/actions/discord-webhook@master
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - uses: ./.github/actions/discord-webhook
         with:
           VERSION: ${{ inputs.VERSION }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

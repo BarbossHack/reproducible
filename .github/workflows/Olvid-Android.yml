@@ -16,6 +16,10 @@ jobs:
   fdroid-verify:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
       - name: Build
         id: build
         run: |
@@ -40,7 +44,8 @@ jobs:
       - name: Download fdroid apk
         # the trailing '02' means arm64-v8a for fdroid
         run: curl -sfL "https://f-droid.org/repo/io.olvid.messenger.nogoogle_${{ env.VERSION_CODE }}02.apk" -o fdroid-arm64-v8a.apk
-      - uses: BarbossHack/reproducible/.github/actions/apkdiff@master
+      - id: apkdiff
+        uses: ./.github/actions/apkdiff
         with:
           APKS_A: fdroid-arm64-v8a.apk
           APKS_B: olvid-android/obv_messenger/app/build/outputs/apk/prodZfdroid/release/app-prod-zfdroid-arm64-v8a-release-unsigned.apk
@@ -49,6 +54,7 @@ jobs:
             META-INF/FDROID.SF
     outputs:
       VERSION_CODE: ${{ steps.build.outputs.VERSION_CODE }}
+      compare_apkdiff: ${{ steps.apkdiff.outputs.mismatch }}
 
   playstore-verify:
     runs-on: ubuntu-latest
@@ -104,7 +110,8 @@ jobs:
         with:
           name: playstore-build
           path: olvid-android/apks/splits/
-      - uses: BarbossHack/reproducible/.github/actions/apkdiff@master
+      - id: apkdiff
+        uses: ./.github/actions/apkdiff
         with:
           APKS_A: |-
             playstore-official/io.olvid.messenger/io.olvid.messenger.apk
@@ -114,13 +121,19 @@ jobs:
             olvid-android/apks/splits/base-master.apk
             olvid-android/apks/splits/base-arm64_v8a.apk
             olvid-android/apks/splits/base-xxhdpi.apk
+    outputs:
+      compare_apkdiff: ${{ steps.apkdiff.outputs.mismatch }}
 
   notify:
     needs: [fdroid-verify, playstore-verify]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: BarbossHack/reproducible/.github/actions/discord-webhook@master
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - uses: ./.github/actions/discord-webhook
         with:
           VERSION: ${{ inputs.VERSION }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

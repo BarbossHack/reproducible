@@ -16,6 +16,10 @@ jobs:
   molly-verify:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
       - name: build-tools
         run: echo "PATH=/usr/local/lib/android/sdk/build-tools/37.0.0:$PATH" >> $GITHUB_ENV
       - name: Official
@@ -39,20 +43,30 @@ jobs:
         with:
           name: website-build
           path: mollyim-android/reproducible-builds/outputs/apk/prodWebsite/release/app-prod-website-release-unsigned.apk
+          if-no-files-found: error
       - name: Molly apkdiff
+        id: molly_apkdiff
         run: |
           python mollyim-android/reproducible-builds/apkdiff/apkdiff.py Molly-v${{ inputs.VERSION }}.apk mollyim-android/reproducible-builds/outputs/apk/prodWebsite/release/app-prod-website-release-unsigned.apk
-      - uses: BarbossHack/reproducible/.github/actions/apkdiff@master
+      - id: apkdiff
+        uses: ./.github/actions/apkdiff
         with:
           APKS_A: mollyim-android/reproducible-builds/outputs/apk/prodWebsite/release/app-prod-website-release-unsigned.apk
           APKS_B: Molly-v${{ inputs.VERSION }}.apk
           IGNORE_FILES: |-
             META-INF/KEY0.RSA
             META-INF/KEY0.SF
+    outputs:
+      compare_molly_apkdiff: ${{ steps.molly_apkdiff.outcome }}
+      compare_apkdiff: ${{ steps.apkdiff.outputs.mismatch }}
 
   libsignal-verify:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
       - name: Get libsignal version
         run: |
           LIBSIGNAL_VERSION=$(curl -s "https://raw.githubusercontent.com/mollyim/mollyim-android/refs/tags/v${{ inputs.VERSION }}/gradle/libs.versions.toml" | grep "libsignal-client = \"[0-9\.-]*\"" | cut -d= -f2 | xargs)
@@ -62,7 +76,7 @@ jobs:
           wget https://dl.cloudsmith.io/public/mollyim/libsignal/maven/im/molly/libsignal-android/${{ env.LIBSIGNAL_VERSION }}/libsignal-android-${{ env.LIBSIGNAL_VERSION }}.aar
           wget https://dl.cloudsmith.io/public/mollyim/libsignal/maven/im/molly/libsignal-client/${{ env.LIBSIGNAL_VERSION }}/libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar
       - name: Free up disk space
-        uses: BarbossHack/reproducible/.github/actions/free-up-github-action@master
+        uses: ./.github/actions/free-up-github-action
       - name: Build
         run: |
           git clone https://github.com/mollyim/libsignal -b v${{ env.LIBSIGNAL_VERSION }} --depth 1
@@ -79,18 +93,39 @@ jobs:
           sha256sum ./libsignal/java/android/build/outputs/aar/libsignal-android-release.aar ./libsignal-android-${{ env.LIBSIGNAL_VERSION }}.aar
           echo "libsignal-client"
           sha256sum ./libsignal/java/client/build/libs/libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar ./libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar
+          docker pull registry.salsa.debian.org/reproducible-builds/diffoscope
       - name: Diffoscope libsignal-android
-        run: docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/android/build/outputs/aar/libsignal-android-release.aar ./libsignal-android-${{ env.LIBSIGNAL_VERSION }}.aar
-      - name: Diffoscope libsignal-client
+        id: diffoscope_android
         run: |
-          docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/client/build/libs/libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar ./libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar
+          rc=0
+          docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/android/build/outputs/aar/libsignal-android-release.aar ./libsignal-android-${{ env.LIBSIGNAL_VERSION }}.aar || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "mismatch=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$rc"
+      - name: Diffoscope libsignal-client
+        id: diffoscope_client
+        run: |
+          rc=0
+          docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/client/build/libs/libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar ./libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "mismatch=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$rc"
+    outputs:
+      compare_diffoscope_android: ${{ steps.diffoscope_android.outputs.mismatch }}
+      compare_diffoscope_client: ${{ steps.diffoscope_client.outputs.mismatch }}
 
   notify:
     needs: [molly-verify, libsignal-verify]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: BarbossHack/reproducible/.github/actions/discord-webhook@master
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - uses: ./.github/actions/discord-webhook
         with:
           VERSION: ${{ inputs.VERSION }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

@@ -60,14 +60,21 @@ jobs:
           name: applestore-build
           path: /Users/Shared/telegram-ios/build/artifacts/Telegram.ipa
       - name: Verify reproducibility
+        id: ipadiff
         run: python /Users/Shared/telegram-ios/tools/ipadiff.py /Users/Shared/telegram-ios/build/artifacts/Telegram.ipa Telegram-appstore.ipa
+    outputs:
+      compare_ipadiff: ${{ steps.ipadiff.outcome }}
 
   notify:
     needs: [applestore-verify]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: BarbossHack/reproducible/.github/actions/discord-webhook@master
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - uses: ./.github/actions/discord-webhook
         with:
           VERSION: ${{ inputs.VERSION }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

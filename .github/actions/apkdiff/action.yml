@@ -10,6 +10,10 @@ inputs:
   IGNORE_FILES:
     required: false
     description: "List of files to ignore during comparison."
+outputs:
+  mismatch:
+    description: "'true' when apkdiff.py found a difference (setup errors leave it empty)."
+    value: ${{ steps.verify.outputs.mismatch }}
 
 runs:
   using: composite
@@ -33,6 +37,7 @@ runs:
       shell: bash
       run: echo "PATH=/usr/local/lib/android/sdk/build-tools/37.0.0:$PATH" >> $GITHUB_ENV
     - name: Verify
+      id: verify
       shell: bash
       run: |
         set -xeuo pipefail
@@ -44,5 +49,21 @@ runs:
         mapfile -t APKS_A <<< "${{ inputs.APKS_A }}"
         mapfile -t APKS_B <<< "${{ inputs.APKS_B }}"
         for i in "${!APKS_A[@]}"; do
-          uv run apkdiff.py "../../../${APKS_A[$i]}" "../../../${APKS_B[$i]}"
+          # a missing file is a CI error, not a reproducibility result
+          test -f "../../../${APKS_A[$i]}"
+          test -f "../../../${APKS_B[$i]}"
         done
+        mismatch=false
+        for i in "${!APKS_A[@]}"; do
+          rc=0
+          uv run apkdiff.py "../../../${APKS_A[$i]}" "../../../${APKS_B[$i]}" || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            mismatch=true
+          elif [ "$rc" -ne 0 ]; then
+            exit "$rc"
+          fi
+        done
+        if [ "$mismatch" = true ]; then
+          echo "mismatch=true" >> "$GITHUB_OUTPUT"
+          exit 1
+        fi

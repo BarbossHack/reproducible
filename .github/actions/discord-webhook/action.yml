@@ -22,21 +22,40 @@ runs:
   steps:
     - if: inputs.mode != 'cron'
       shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+        VERSION: ${{ inputs.VERSION }}
       run: |
         set -eo pipefail
-        echo '${{ inputs.needs }}'
-        RESULTS=$(echo '${{ inputs.needs }}' | jq -r 'to_entries[] | "\(.key): \(.value.result)"' | sort)
-        echo "MESSAGE<<EOF" >> $GITHUB_ENV
+        echo "$NEEDS"
+        # A job tells a mismatch apart from a CI error through outputs named compare_*
+        # ('failure' or 'true' = not reproducible) or mixed_* (one step that both builds and compares).
+        RESULTS=$(echo "$NEEDS" | jq -r '
+          to_entries[] | .key as $job | (.value.outputs // {}) as $o
+          | ([$o | to_entries[] | select(.key | startswith("compare")) | .value] | map(select(. == "failure" or . == "true")) | first) as $mismatch
+          | ([$o | to_entries[] | select(.key | startswith("mixed")) | .value] | map(select(. == "failure")) | first) as $mixed
+          | if $mismatch != null then "❌ \($job): not reproducible"
+            elif $mixed != null then "❓ \($job): failed in a build+compare step, see logs"
+            elif .value.result == "success" then "✅ \($job): success"
+            elif .value.result == "skipped" then "⏭️ \($job): skipped"
+            else "⚠️ \($job): CI error (\(.value.result))" end' | sort)
 
-        if echo '${{ inputs.needs }}' | jq -e '([.[] | select(.result == "success")] | length) >= 1 and ([.[] | select(.result == "failure")] | length) == 0 and ([.[] | select(.result == "cancelled")] | length) == 0'; then
-          echo "✅ ${{ inputs.VERSION }}" >> $GITHUB_ENV
+        if echo "$RESULTS" | grep -q '^❌'; then
+          TITLE="❌ ${VERSION} NOT reproducible"
+        elif echo "$RESULTS" | grep -q '^❓'; then
+          TITLE="❓ ${VERSION} failed, cause unknown (see logs)"
+        elif echo "$RESULTS" | grep -q '^⚠️'; then
+          TITLE="⚠️ ${VERSION} CI error, reproducibility not verified"
+        elif echo "$RESULTS" | grep -q '^✅' && echo "$RESULTS" | grep -q '^⏭️'; then
+          TITLE="☑️ ${VERSION} partly verified (some jobs skipped)"
+        elif echo "$RESULTS" | grep -q '^✅'; then
+          TITLE="✅ ${VERSION} reproducible"
         else
-          echo "❌ ${{ inputs.VERSION }}" >> $GITHUB_ENV
+          TITLE="⚠️ ${VERSION} all jobs were skipped"
         fi
 
-        echo "$RESULTS" >> $GITHUB_ENV
-        echo "EOF" >> $GITHUB_ENV
-        echo "[${{ env.MESSAGE }}]"
+        { echo "## $TITLE"; if [ -n "$RESULTS" ]; then echo; echo "$RESULTS" | sed 's/^/- /'; fi; } >> "$GITHUB_STEP_SUMMARY"
+        { echo "MESSAGE<<EOF"; echo "$TITLE"; if [ -n "$RESULTS" ]; then echo "$RESULTS"; fi; echo "EOF"; } >> "$GITHUB_ENV"
     - if: inputs.mode == 'cron'
       shell: bash
       run: echo "MESSAGE=${{ inputs.MESSAGE }}" >> $GITHUB_ENV
