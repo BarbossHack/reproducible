@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: .github/actions
+          persist-credentials: false
       - name: build-tools
         run: echo "PATH=/usr/local/lib/android/sdk/build-tools/37.0.0:$PATH" >> $GITHUB_ENV
       - name: Official
@@ -71,6 +72,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: .github/actions
+          persist-credentials: false
       - name: build-tools
         run: echo "PATH=/usr/local/lib/android/sdk/build-tools/37.0.0:$PATH" >> $GITHUB_ENV
       - name: Official
@@ -168,6 +170,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: .github/actions
+          persist-credentials: false
       - uses: ./.github/actions/discord-webhook
         with:
           VERSION: ${{ inputs.VERSION }}

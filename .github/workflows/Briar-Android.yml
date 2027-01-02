@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: .github/actions
+          persist-credentials: false
       - name: Dockerfile
         run: |
           sudo apt update && sudo apt install -y fuse
@@ -74,6 +75,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: .github/actions
+          persist-credentials: false
       - uses: ./.github/actions/discord-webhook
         with:
           VERSION: ${{ inputs.VERSION }}

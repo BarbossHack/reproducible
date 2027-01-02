@@ -28,6 +28,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: .github/actions
+          persist-credentials: false
       - name: Get libsignal version
         run: |
           LIBSIGNAL_VERSION=$(curl -s "https://raw.githubusercontent.com/AsamK/signal-cli/refs/tags/v${{ inputs.VERSION }}/gradle/libs.versions.toml" | grep "signal-service =" | cut -d'"' -f2)
@@ -72,6 +73,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: .github/actions
+          persist-credentials: false
       - uses: ./.github/actions/discord-webhook
         with:
           VERSION: ${{ inputs.VERSION }}

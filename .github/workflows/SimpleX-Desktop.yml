@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: .github/actions
+          persist-credentials: false
       - name: Free up disk space
         uses: ./.github/actions/free-up-github-action
       - name: Build
@@ -59,6 +60,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: .github/actions
+          persist-credentials: false
       - uses: ./.github/actions/discord-webhook
         with:
           VERSION: ${{ inputs.VERSION }}
