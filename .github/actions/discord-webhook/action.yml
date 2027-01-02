@@ -55,7 +55,9 @@ runs:
         fi
 
         { echo "## $TITLE"; if [ -n "$RESULTS" ]; then echo; echo "$RESULTS" | sed 's/^/- /'; fi; } >> "$GITHUB_STEP_SUMMARY"
-        { echo "MESSAGE<<EOF"; echo "$TITLE"; if [ -n "$RESULTS" ]; then echo "$RESULTS"; fi; echo "EOF"; } >> "$GITHUB_ENV"
+        # A random delimiter, so no line of the message (VERSION included) can close the block and add variables (#5).
+        delim="EOF_$(openssl rand -hex 8)"
+        { echo "MESSAGE<<$delim"; echo "$TITLE"; if [ -n "$RESULTS" ]; then echo "$RESULTS"; fi; echo "$delim"; } >> "$GITHUB_ENV"
     - if: inputs.mode == 'cron'
       shell: bash
       run: echo "MESSAGE=${{ inputs.MESSAGE }}" >> $GITHUB_ENV
