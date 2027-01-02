@@ -177,8 +177,13 @@ jobs:
         id: signal_apkdiff
         run: |
           cd apkdiff/reproducible-builds/apkdiff
-          base_output=$(uv run apkdiff.py ../../../playstore-official/org.telegram.messenger/org.telegram.messenger.apk ../../../apks/splits/base-master.apk 2>&1 || true)
+          base_output=$(uv run apkdiff.py ../../../playstore-official/org.telegram.messenger/org.telegram.messenger.apk ../../../apks/splits/base-master.apk 2>&1) && base_rc=0 || base_rc=$?
           echo "$base_output"
+          # apkdiff.py exits 1 on a mismatch and on a crash alike; only a mismatch leaves mismatches/ for the twin check below.
+          if [[ $base_rc -ne 0 && ! -d mismatches ]]; then
+            echo "The base APK comparison failed (exit $base_rc) and left no mismatches/ folder."
+            exit 1
+          fi
           uv run apkdiff.py ../../../playstore-official/org.telegram.messenger/org.telegram.messenger.config.arm64_v8a.apk ../../../apks/splits/base-arm64_v8a.apk
           uv run apkdiff.py ../../../playstore-official/org.telegram.messenger/org.telegram.messenger.config.xxhdpi.apk ../../../apks/splits/base-xxhdpi.apk
 
