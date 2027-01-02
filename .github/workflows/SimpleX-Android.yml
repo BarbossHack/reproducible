@@ -64,7 +64,7 @@ jobs:
       compare_apkdiff: ${{ steps.apkdiff.outputs.mismatch }}
 
   notify:
-    needs: [github-verify]
+    needs: [github-build, github-verify]
     if: always()
     runs-on: ubuntu-latest
     steps:
