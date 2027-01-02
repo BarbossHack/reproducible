@@ -61,9 +61,15 @@ jobs:
         run: docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress ./libsignal-service-java/lib/libsignal-service/build/libs/libsignal-service-${{ env.LIBSIGNAL_VERSION }}.jar ./signal-service-java-${{ env.LIBSIGNAL_VERSION }}.jar
       - name: Diff
         id: diff
-        run: diff ./libsignal-service-java/lib/libsignal-service/build/libs/libsignal-service-${{ env.LIBSIGNAL_VERSION }}.jar ./signal-service-java-${{ env.LIBSIGNAL_VERSION }}.jar
+        run: |
+          rc=0
+          diff ./libsignal-service-java/lib/libsignal-service/build/libs/libsignal-service-${{ env.LIBSIGNAL_VERSION }}.jar ./signal-service-java-${{ env.LIBSIGNAL_VERSION }}.jar || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "mismatch=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$rc"
     outputs:
-      compare_diff: ${{ steps.diff.outcome }}
+      compare_diff: ${{ steps.diff.outputs.mismatch }}
 
   notify:
     needs: [signal-cli-verify, libsignal-verify]

@@ -96,14 +96,25 @@ jobs:
           docker pull registry.salsa.debian.org/reproducible-builds/diffoscope
       - name: Diffoscope libsignal-android
         id: diffoscope_android
-        run: docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/android/build/outputs/aar/libsignal-android-release.aar ./libsignal-android-${{ env.LIBSIGNAL_VERSION }}.aar
+        run: |
+          rc=0
+          docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/android/build/outputs/aar/libsignal-android-release.aar ./libsignal-android-${{ env.LIBSIGNAL_VERSION }}.aar || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "mismatch=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$rc"
       - name: Diffoscope libsignal-client
         id: diffoscope_client
         run: |
-          docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/client/build/libs/libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar ./libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar
+          rc=0
+          docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress --exclude-command objdump --exclude-command readelf --exclude-command strings --exclude-command zipdetails --exclude-command xxd ./libsignal/java/client/build/libs/libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar ./libsignal-client-${{ env.LIBSIGNAL_VERSION }}.jar || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "mismatch=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$rc"
     outputs:
-      compare_diffoscope_android: ${{ steps.diffoscope_android.outcome }}
-      compare_diffoscope_client: ${{ steps.diffoscope_client.outcome }}
+      compare_diffoscope_android: ${{ steps.diffoscope_android.outputs.mismatch }}
+      compare_diffoscope_client: ${{ steps.diffoscope_client.outputs.mismatch }}
 
   notify:
     needs: [molly-verify, libsignal-verify]

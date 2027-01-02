@@ -65,9 +65,15 @@ jobs:
           if-no-files-found: error
       - name: Diff official vs build
         id: diff
-        run: diff official/signal-desktop_${{ inputs.VERSION }}_amd64.deb Signal-Desktop/release/signal-desktop_${{ inputs.VERSION }}_amd64.deb
+        run: |
+          rc=0
+          diff official/signal-desktop_${{ inputs.VERSION }}_amd64.deb Signal-Desktop/release/signal-desktop_${{ inputs.VERSION }}_amd64.deb || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "mismatch=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$rc"
     outputs:
-      compare_diff: ${{ steps.diff.outcome }}
+      compare_diff: ${{ steps.diff.outputs.mismatch }}
 
   diff-debug:
     needs: linux-verify
@@ -160,8 +166,20 @@ jobs:
       - name: Diff
         id: diff
         run: |
-          diff "./libsignal/node/prebuilds/linux-arm64/@signalapp+libsignal-client.node" "./official/package/prebuilds/linux-arm64/@signalapp+libsignal-client.node"
-          diff "./libsignal/node/prebuilds/linux-x64/@signalapp+libsignal-client.node" "./official/package/prebuilds/linux-x64/@signalapp+libsignal-client.node"
+          mismatch=false
+          for arch in linux-arm64 linux-x64; do
+            rc=0
+            diff "./libsignal/node/prebuilds/${arch}/@signalapp+libsignal-client.node" "./official/package/prebuilds/${arch}/@signalapp+libsignal-client.node" || rc=$?
+            if [ "$rc" -eq 1 ]; then
+              mismatch=true
+            elif [ "$rc" -ne 0 ]; then
+              exit "$rc"
+            fi
+          done
+          if [ "$mismatch" = true ]; then
+            echo "mismatch=true" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
       - name: Diffoscope
         id: diffoscope
         run: |
@@ -170,10 +188,15 @@ jobs:
           find ./official -exec touch -a -m -t "202401011200" {} +
           find ./build -exec touch -a -m -t "202401011200" {} +
 
-          docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress "./build/" "./official/"
+          rc=0
+          docker run --rm -w $(pwd) -v $(pwd):$(pwd) registry.salsa.debian.org/reproducible-builds/diffoscope --no-progress "./build/" "./official/" || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "mismatch=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$rc"
     outputs:
-      compare_diff: ${{ steps.diff.outcome }}
-      compare_diffoscope: ${{ steps.diffoscope.outcome }}
+      compare_diff: ${{ steps.diff.outputs.mismatch }}
+      compare_diffoscope: ${{ steps.diffoscope.outputs.mismatch }}
 
   notify:
     needs: [libsignal-verify, linux-verify]

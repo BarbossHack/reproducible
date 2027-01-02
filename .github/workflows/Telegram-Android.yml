@@ -164,6 +164,15 @@ jobs:
           git clone https://github.com/BarbossHack/Signal-Android -b reproducible-refactor-axml-diff --depth 1 apkdiff
           cd apkdiff/reproducible-builds/apkdiff
           uv sync
+          for f in \
+            ../../../playstore-official/org.telegram.messenger/org.telegram.messenger.apk \
+            ../../../playstore-official/org.telegram.messenger/org.telegram.messenger.config.arm64_v8a.apk \
+            ../../../playstore-official/org.telegram.messenger/org.telegram.messenger.config.xxhdpi.apk \
+            ../../../apks/splits/base-master.apk \
+            ../../../apks/splits/base-arm64_v8a.apk \
+            ../../../apks/splits/base-xxhdpi.apk; do
+            test -f "$f"
+          done
       - name: Signal Apkdiff
         id: signal_apkdiff
         run: |
