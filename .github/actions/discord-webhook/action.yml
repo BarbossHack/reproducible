@@ -47,15 +47,15 @@ runs:
         elif echo "$RESULTS" | grep -q '^⚠️'; then
           TITLE="⚠️ ${VERSION} CI error, reproducibility not verified"
         elif echo "$RESULTS" | grep -q '^✅' && echo "$RESULTS" | grep -q '^⏭️'; then
-          TITLE="⚠️ ${VERSION} partly verified (some checks skipped)"
+          TITLE="☑️ ${VERSION} partly verified (some jobs skipped)"
         elif echo "$RESULTS" | grep -q '^✅'; then
           TITLE="✅ ${VERSION} reproducible"
         else
-          TITLE="⚠️ ${VERSION} nothing was verified"
+          TITLE="⚠️ ${VERSION} all jobs were skipped"
         fi
 
-        { echo "## $TITLE"; echo; echo "$RESULTS" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
-        { echo "MESSAGE<<EOF"; echo "$TITLE"; echo "$RESULTS"; echo "EOF"; } >> "$GITHUB_ENV"
+        { echo "## $TITLE"; if [ -n "$RESULTS" ]; then echo; echo "$RESULTS" | sed 's/^/- /'; fi; } >> "$GITHUB_STEP_SUMMARY"
+        { echo "MESSAGE<<EOF"; echo "$TITLE"; if [ -n "$RESULTS" ]; then echo "$RESULTS"; fi; echo "EOF"; } >> "$GITHUB_ENV"
     - if: inputs.mode == 'cron'
       shell: bash
       run: echo "MESSAGE=${{ inputs.MESSAGE }}" >> $GITHUB_ENV
